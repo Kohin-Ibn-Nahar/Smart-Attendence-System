@@ -1,104 +1,225 @@
-# Smart Attendance
+# Smart Attendance System
 
-Cloud-based class **participant username** collection for university CRs. Usernames only: no join/leave times,
-no durations, no present/absent. Stack: React + Vite + Tailwind, Node/Express, MongoDB (Mongoose), Firebase Auth, Socket.IO.
+**A Cloud-Based Class Participant Username Collection System**
 
-The product name is configurable: `APP_NAME` (server/.env) and `VITE_APP_NAME` (client/.env).
+Smart Attendance is a cloud-based web application designed to help university Class Representatives (CRs) collect and manage participant usernames from online classes.
 
-## What is implemented vs. what needs external approval
+I developed this project to make online class participant collection easier and more organized. The system provides separate dashboards for CRs and administrators, user authentication, class management, real-time updates, and integrations with Google Meet and Zoom.
 
-| Area | Status |
+The main focus of this project is collecting participant usernames only. It does not track join or leave times, meeting durations, or present/absent status.
+
+---
+
+## Project Overview
+
+The Smart Attendance System provides a centralized platform where university CRs can manage online classes and collect participant usernames.
+
+Users can create accounts, log in securely, and access features according to their assigned roles. CRs can manage their classes and monitor collected usernames, while administrators can manage users and oversee the platform.
+
+I designed the application with a modular structure so that additional meeting providers can be integrated in the future.
+
+## Key Features
+
+### 1. User Authentication and Security
+- User registration and login.
+- Logout and forgot-password functionality.
+- Protected routes and role-based access control (RBAC).
+- Firebase Authentication integration.
+- Blocked-user access restrictions.
+- Secure first-admin creation through a server-side script.
+
+### 2. CR Dashboard
+- Create, update, and delete classes.
+- Start and stop participant collection.
+- View collected participant usernames in real time.
+- Display the unique participant count.
+- Export collected usernames as CSV.
+- Delete collected class data.
+
+### 3. Admin Dashboard
+- View platform statistics.
+- Search and filter registered users.
+- Block and unblock users.
+- Change user roles.
+- Delete user accounts.
+- Manage classes.
+- View administrative audit logs.
+- Protection against self-deletion, self-blocking, and removing the last active administrator.
+
+### 4. Real-Time Updates
+I implemented real-time communication using Socket.IO. This allows CRs to receive participant collection updates without manually refreshing the page.
+
+The server also checks authentication and room access before allowing users to receive class updates.
+
+### 5. Google Meet Integration
+I implemented a Google Meet integration using the Google Meet REST API.
+
+- Users can connect their Google accounts through OAuth 2.0.
+- The background worker collects participant information by polling the Meet API.
+- Google OAuth refresh tokens are encrypted using AES-256-GCM before being stored.
+- The connected Google account can only access meeting information permitted by Google.
+
+**Important:** The integration requires an appropriately configured Google Cloud OAuth client and Meet API access. Access to participant information depends on Google's permissions and the connected account. The integration has not been fully tested end-to-end against a live Google Meet session.
+
+### 6. Zoom Integration
+I also implemented a Zoom integration using Zoom Webhooks.
+
+- The system supports the `meeting.participant_joined` event.
+- Zoom sends participant events to the application's webhook endpoint.
+- The server verifies webhook signatures before processing events.
+- Participant usernames are collected only while the corresponding class collection is running.
+
+**Important:** A Zoom Marketplace application, webhook configuration, and authorization from the meeting host's Zoom account are required. The integration has not been fully tested against a live Zoom meeting.
+
+---
+
+## How Participant Collection Works
+
+The system uses official provider APIs and webhooks rather than browser automation or web scraping.
+
+**Google Meet:** The connected Google account authorizes access through OAuth 2.0. A separate background worker polls the Google Meet REST API for participant information.
+
+**Zoom:** A configured Zoom Marketplace application sends participant-joined webhook events to the backend. The backend verifies each event before saving the username.
+
+Pasting a meeting link alone does not provide access to participant information. The relevant Google or Zoom authorization is required.
+
+The application does not use Playwright, automated meeting bots, or methods to bypass waiting rooms or host permissions.
+
+---
+
+## Technology Stack
+
+| Area | Technologies |
 |---|---|
-| Auth (register, login, logout, forgot password), protected routes, RBAC, blocked-user enforcement | Implemented |
-| Seeding the first admin securely (server-side script) | Implemented |
-| CR dashboard: classes CRUD, start/stop, live usernames, unique count, CSV export, delete | Implemented |
-| Separate Admin panel: stats, user search/filter, block/unblock, role change, delete, last-admin & self protection, audit log, class management | Implemented |
-| Mongo-backed job queue + separate worker process, statuses (Pending/Connecting/Running/Completed/Failed/Access Required) | Implemented |
-| Real-time updates via Socket.IO (authenticated, room access checked) | Implemented |
-| **Zoom** collection | Code complete, **needs Zoom Marketplace app + host-account authorization** |
-| **Google Meet** collection | Code complete, **needs Google Cloud OAuth client + Meet API access; only meetings the connected Google account may read** |
-| Automated tests, CI, Docker/Nginx files | **Not yet written** |
+| Frontend | React, Vite, Tailwind CSS |
+| Backend | Node.js, Express.js |
+| Database | MongoDB, Mongoose |
+| Authentication | Firebase Authentication |
+| Real-Time Communication | Socket.IO |
+| Google Integration | Google OAuth 2.0, Google Meet REST API |
+| Zoom Integration | Zoom Webhooks |
+| Security | AES-256-GCM, Helmet, Zod, Rate Limiting |
+| Version Control | Git, GitHub |
+| Frontend Deployment | Vercel |
+| Backend Deployment | Render |
 
-**Not tested end-to-end:** this code was written in a sandbox without network access, so `npm install` and a live run
-were not possible. All files pass syntax checks, but expect to fix small runtime issues on the first run.
-The Zoom and Meet integrations in particular have never been exercised against the real services; verify them against
-current Zoom/Google documentation.
+---
 
-## How collection actually works (no scraping, no bypassing)
+## System Architecture
 
-No bot joins the call and nothing bypasses waiting rooms or host admission. Pasting a link alone grants nothing.
+The application consists of three main parts:
 
-- **Zoom**: a Marketplace app subscribed to `meeting.participant_joined`. Zoom POSTs signed events to
-  `POST /webhooks/zoom`; the signature is verified, and the username is saved for the matching class
-  (only while its collection is *Running*). The meeting host's Zoom account must have authorized the app,
-  otherwise no events arrive. Without `ZOOM_WEBHOOK_SECRET_TOKEN` the status shows **Access Required**.
-- **Google Meet**: the CR connects their Google account (Integrations page); the worker polls the Meet REST API
-  (`conferenceRecords.participants`). Google decides what that account can read; a denial shows **Access Required**.
-  Refresh tokens are AES-256-GCM encrypted at rest.
-- Playwright is intentionally **not** used: neither provider needs browser automation, and it would conflict with the
-  "no unsupported scraping" rule. New providers: extend `integrations/BaseProvider.js` and register in `integrations/index.js`.
+1. **Frontend:** A React-based interface for users, CRs, and administrators.
+2. **Backend:** An Express.js API that handles authentication, class management, user management, integrations, and database operations.
+3. **Background Worker:** A separate process that handles queued Google Meet participant collection jobs.
 
-## Setup
+MongoDB stores application data, while Firebase Authentication handles user authentication.
 
-Prerequisites: Node 20+, MongoDB (local or Atlas), a Firebase project.
+Socket.IO provides real-time communication between the backend and frontend.
 
-1. **Firebase**: console → create project → Authentication → enable *Email/Password*.
-   - Project settings → General → add a Web app → copy config into `client/.env`.
-   - Project settings → Service accounts → *Generate new private key* → copy values into `server/.env`.
-2. **Server**
-   ```bash
-   cd server
-   cp .env.example .env        # fill in values
-   npm install
-   # set SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD in .env, then:
-   npm run seed:admin          # then delete the password from .env
-   npm run dev                 # API on :5000
-   ```
-3. **Worker** (second terminal)
-   ```bash
-   cd server && npm run worker
-   ```
-4. **Client**
-   ```bash
-   cd client
-   cp .env.example .env        # fill in Firebase web config
-   npm install
-   npm run dev                 # http://localhost:5173
-   ```
+---
 
-Admins log in at the same login page and are routed to `/admin`.
+## Deployment
 
-## Credentials you may need
+I deployed the application using cloud-based hosting services.
 
-- **Zoom**: marketplace.zoom.us → Develop → Build App → *General App*; add Event Subscription with endpoint
-  `https://YOUR_DOMAIN/webhooks/zoom`, event `meeting.participant_joined`; copy the *Secret Token* to `ZOOM_WEBHOOK_SECRET_TOKEN`.
-  Publishing/approval and installation by the host's account are required by Zoom.
-- **Google Meet**: Google Cloud Console → enable *Google Meet REST API* → OAuth consent screen + OAuth client (Web).
-  Redirect URI: `{API_PUBLIC_URL}/api/integrations/google/callback`. Scope `meetings.space.readonly`
-  (sensitive scope: production use needs Google's OAuth verification).
-- `TOKEN_ENCRYPTION_KEY`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
+- **Frontend:** Deployed on Vercel.
+- **Backend:** Deployed on Render.
+- **Database:** Hosted on MongoDB Atlas.
+- **Authentication:** Configured through Firebase Authentication.
 
-## Security notes
+The frontend and backend are connected through environment variables, allowing the application to communicate with the deployed API.
 
-- Every protected API call re-verifies the Firebase token (revocation checked) and loads the user from MongoDB;
-  `blocked` users get 403 even with a valid token. Blocking also revokes Firebase refresh tokens.
-- Admin routes are gated by `requireRole('admin')` on the server. Frontend guards are convenience only.
-- Role is never accepted from clients on registration. Admins cannot block/delete/demote themselves, nor the last active admin.
-- Meeting URLs: https only, host allow-list (`*.zoom.us`, `meet.google.com`), passcodes/queries stripped.
-- CSV export neutralizes spreadsheet formula injection. Rate limiting, Helmet, strict input validation (zod).
-- Worker → API events use a shared secret (`INTERNAL_EVENT_SECRET`); don't expose `/internal/*` publicly (block it in Nginx).
+**Note:** The frontend and backend are deployed, but the automated participant collection workflow has not been fully verified in a live meeting environment.
 
-## Deployment sketch (Linux VPS)
+---
 
-Node 20, MongoDB Atlas, Nginx reverse proxy with TLS (Let's Encrypt) proxying `/api`, `/socket.io` (websocket upgrade) and
-`/webhooks/zoom` to :5000, serving `client/dist` statically (`npm run build`). Run `npm start` and `npm run worker`
-under PM2 or systemd. Deny `/internal/` at Nginx. Set `API_PUBLIC_URL` to the URL the worker can reach.
+## Security Implementation
 
-## Folder structure
+Security was an important consideration during development.
 
-```
+I implemented several security measures, including:
+
+- Firebase token verification on protected API requests.
+- Role-based authorization on the backend.
+- Blocked-user enforcement.
+- Encrypted Google OAuth refresh tokens.
+- Secure webhook signature verification for Zoom.
+- Input validation using Zod.
+- HTTP security headers using Helmet.
+- API rate limiting.
+- Meeting URL validation and host allow-listing.
+- CSV formula injection protection.
+- Shared-secret authentication for internal worker-to-API communication.
+
+Administrative permissions are enforced on the server rather than relying only on frontend restrictions.
+
+---
+
+## Project Structure
+
+```text
 smart-attendance/
-├─ client/src/  lib/ context/ components/ pages/{cr,admin}/
-└─ server/src/  config/ models/ middleware/ controllers/ routes/ services/
-                integrations/ workers/ sockets/ utils/ scripts/
+├── client/
+│   └── src/
+│       ├── lib/
+│       ├── context/
+│       ├── components/
+│       └── pages/
+│           ├── cr/
+│           └── admin/
+│
+└── server/
+    └── src/
+        ├── config/
+        ├── models/
+        ├── middleware/
+        ├── controllers/
+        ├── routes/
+        ├── services/
+        ├── integrations/
+        ├── workers/
+        ├── sockets/
+        ├── utils/
+        └── scripts/
 ```
+
+---
+
+## Current Development Status
+
+The core application has been developed and deployed. Authentication, role-based access, CR and admin dashboards, class management, database integration, and real-time communication have been implemented.
+
+The Google Meet and Zoom integration code is also implemented. However, both integrations require external provider authorization and have not been fully tested end-to-end with live meetings.
+
+The following areas remain for future improvement:
+
+- Complete live testing of Google Meet participant collection.
+- Complete live testing of Zoom webhook-based collection.
+- Automated application tests.
+- CI test automation.
+- Docker and Nginx deployment configuration.
+
+---
+
+## Future Improvements
+
+Some improvements I would like to work on in future versions include:
+
+- More reliable background job processing.
+- Improved monitoring and error reporting.
+- Expanded automated testing.
+- Additional online meeting provider integrations.
+- Better performance and scalability.
+
+---
+
+## Developer's Note
+
+I developed this project as a practical web application project to explore full-stack development, cloud deployment, authentication, database management, real-time communication, and third-party API integration.
+
+Working on Smart Attendance helped me gain practical experience with React, Node.js, MongoDB, Firebase, GitHub, Vercel, and Render.
+
+Although some external integration features still require further testing and authorization, the project has given me valuable experience in building and deploying a cloud-based web application.
+
+**Thank you for visiting my project!**
